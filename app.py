@@ -28,6 +28,24 @@ CORS(app)  # Permite chamadas de qualquer origem
 # Cache para resultados (evita consultas repetidas)
 cache = {}
 
+# Após a linha 26 (onde está cache = {})
+MAX_CACHE_SIZE = 1000  # Adicione esta linha
+
+# Modifique a função geocode() (linha 212)
+if resultado.get("sucesso"):
+    response = {
+        "success": True,
+        "address_input": resultado["endereco_original"],
+        "address_found": resultado["endereco_encontrado"],
+        "variation_used": resultado["variacao_usada"],
+        "lat": resultado["latitude"],
+        "lon": resultado["longitude"],
+        "quality_score": resultado.get("qualidade", 0)
+    }
+    # Limitar tamanho do cache
+    if len(cache) < MAX_CACHE_SIZE:
+        cache[cache_key] = response
+
 # Rate limiting simples
 request_counts = {}
 RATE_LIMIT = 100  # 100 requisições por IP por hora
@@ -225,27 +243,6 @@ def geocodificar_com_variacoes(endereco, user_agent="geocoder-api-seazone"):
         "variacoes_tentadas": variacoes
     }
 
-# Middleware para rate limiting simples
-@app.before_request
-def check_rate_limit():
-    if request.endpoint in ['geocode', 'geocode_post']:
-        client_ip = request.remote_addr
-        current_time = int(time.time())
-        
-        if client_ip not in request_counts:
-            request_counts[client_ip] = {'count': 1, 'timestamp': current_time}
-        else:
-            if current_time - request_counts[client_ip]['timestamp'] > 3600:
-                # Reset após 1 hora
-                request_counts[client_ip] = {'count': 1, 'timestamp': current_time}
-            else:
-                request_counts[client_ip]['count'] += 1
-                if request_counts[client_ip]['count'] > RATE_LIMIT:
-                    return jsonify({
-                        "success": False,
-                        "error": "Rate limit exceeded. Max 100 requests per hour."
-                    }), 429
-
 # Rotas da API
 @app.route('/')
 def home():
@@ -378,11 +375,14 @@ def server_error(e):
     return jsonify({"success": False, "error": "Erro interno do servidor"}), 500
 
 if __name__ == '__main__':
+    # O Render define a variável PORT automaticamente
+    port = int(os.environ.get("PORT", 5000))
     print(f"🚀 API de Geocodificação iniciando...")
-    print(f"📡 URL local: http://localhost:{PORT}")
+    print(f"📡 Porta: {port}")
     print(f"🌐 Endpoints disponíveis:")
     print(f"   GET  /geocode?address=ENDEREÇO")
     print(f"   POST /geocode (com JSON)")
     print(f"   GET  /health")
     print(f"   GET  /status")
-    app.run(host='0.0.0.0', port=PORT, debug=DEBUG)
+    # CRÍTICO: debug=False em produção
+    app.run(host='0.0.0.0', port=port, debug=False)
