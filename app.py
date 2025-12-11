@@ -27,28 +27,7 @@ CORS(app)  # Permite chamadas de qualquer origem
 
 # Cache para resultados (evita consultas repetidas)
 cache = {}
-
-# Após a linha 26 (onde está cache = {})
-MAX_CACHE_SIZE = 1000  # Adicione esta linha
-
-# Modifique a função geocode() (linha 212)
-if resultado.get("sucesso"):
-    response = {
-        "success": True,
-        "address_input": resultado["endereco_original"],
-        "address_found": resultado["endereco_encontrado"],
-        "variation_used": resultado["variacao_usada"],
-        "lat": resultado["latitude"],
-        "lon": resultado["longitude"],
-        "quality_score": resultado.get("qualidade", 0)
-    }
-    # Limitar tamanho do cache
-    if len(cache) < MAX_CACHE_SIZE:
-        cache[cache_key] = response
-
-# Rate limiting simples
-request_counts = {}
-RATE_LIMIT = 100  # 100 requisições por IP por hora
+MAX_CACHE_SIZE = 1000  # Limite máximo de itens no cache
 
 def limpar_endereco(endereco):
     """Limpa e normaliza o endereço"""
@@ -265,9 +244,7 @@ def health():
 def status():
     return jsonify({
         "status": "online",
-        "cache_size": len(cache),
-        "requests_last_hour": len(request_counts),
-        "rate_limit": RATE_LIMIT
+        "cache_size": len(cache)
     })
 
 @app.route('/geocode', methods=['GET'])
@@ -302,8 +279,9 @@ def geocode():
             "lon": resultado["longitude"],
             "quality_score": resultado.get("qualidade", 0)
         }
-        # Armazenar em cache por 24 horas
-        cache[cache_key] = response
+        # Armazenar em cache (com limite de tamanho)
+        if len(cache) < MAX_CACHE_SIZE:
+            cache[cache_key] = response
     else:
         response = {
             "success": False,
@@ -353,8 +331,9 @@ def geocode_post():
             "lon": resultado["longitude"],
             "quality_score": resultado.get("qualidade", 0)
         }
-        # Armazenar em cache por 24 horas
-        cache[cache_key] = response
+        # Armazenar em cache (com limite de tamanho)
+        if len(cache) < MAX_CACHE_SIZE:
+            cache[cache_key] = response
     else:
         response = {
             "success": False,
